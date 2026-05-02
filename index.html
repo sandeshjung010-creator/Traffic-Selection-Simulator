@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Traffic Selection Simulator</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+
+    :root {
+      --ink: #172033;
+      --muted: #536173;
+      --brand: #1769aa;
+      --brand-dark: #0f4f80;
+      --success-bg: #dcfce7;
+      --success-text: #14532d;
+      --danger-bg: #fee2e2;
+      --danger-text: #7f1d1d;
+      --panel: #ffffff;
+      --line: #d7e0ea;
+      --soft: #eef4fb;
+      --road: #34383f;
+      --road-edge: #252932;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Arial, sans-serif;
+      background: #edf3f8;
+      color: var(--ink);
+      font-size: 15px;
+      line-height: 1.35;
+    }
+
+    .app {
+      width: min(100%, 1180px);
+      margin: 0 auto;
+      padding: 10px;
+    }
+
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 8px;
+    }
+
+    h1, h2, h3 { color: #17324d; }
+    h1 { margin: 0; font-size: clamp(22px, 3vw, 30px); line-height: 1.1; }
+    h2 { margin: 0 0 6px; font-size: 19px; }
+    h3 { margin: 0 0 7px; font-size: 15px; }
+
+    .score {
+      flex: 0 0 auto;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: #17324d;
+      color: white;
+      font-weight: 700;
+    }
+
+    .card {
+      background: var(--panel);
+      border-radius: 8px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.1);
+    }
+
+    .welcome {
+      display: grid;
+      gap: 18px;
+      padding: 24px;
+      min-height: calc(100vh - 36px);
+      align-content: center;
+    }
+
+    .welcome-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    @media (min-width: 850px) {
+      .welcome-grid { grid-template-columns: minmax(0, 1fr) minmax(320px, 0.8fr); }
+    }
+
+    .welcome-copy {
+      padding: 24px;
+      border-left: 7px solid var(--brand);
+    }
+
+    .welcome-copy p {
+      margin: 8px 0;
+      max-width: 68ch;
+    }
+
+    .instruction-list {
+      margin: 14px 0 0;
+      padding-left: 22px;
+    }
+
+    .instruction-list li { margin: 8px 0; }
+
+    .mini-logic {
+      display: grid;
+      gap: 10px;
+      padding: 20px;
+    }
+
+    .logic-line, .logic-box {
+      border-radius: 8px;
+      background: var(--soft);
+      font-family: Consolas, Monaco, monospace;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .logic-line { padding: 7px 9px; }
+
+    .logic-box {
+      margin-top: 12px;
+      padding: 9px;
+      border-left: 5px solid var(--brand);
+      white-space: pre-wrap;
+      font-size: 13px;
+    }
+
+    .start-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-top: 18px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 8px;
+      padding: 9px 12px;
+      background: var(--brand);
+      color: white;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    button:hover { background: var(--brand-dark); }
+    button:focus-visible, input:focus-visible { outline: 3px solid #facc15; outline-offset: 2px; }
+    button.secondary { background: #16a34a; }
+    button.secondary:hover { background: #15803d; }
+    button:disabled { cursor: default; opacity: 0.65; }
+
+    .simulator.hidden, .welcome.hidden, .hidden { display: none; }
+
+    .instructions {
+      padding: 10px 12px;
+      border-left: 6px solid var(--brand);
+      margin-bottom: 10px;
+    }
+
+    .instructions p { margin: 3px 0; }
+
+    .play-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+      align-items: start;
+    }
+
+    @media (min-width: 900px) {
+      .play-layout {
+        grid-template-columns: minmax(460px, 0.95fr) minmax(430px, 1.05fr);
+      }
+    }
+
+    .scene {
+      position: relative;
+      height: min(56vh, 470px);
+      min-height: 315px;
+      overflow: hidden;
+      border: 5px solid white;
+      border-radius: 8px;
+      background:
+        radial-gradient(circle at 16% 18%, rgba(255, 255, 255, 0.18) 0 9%, transparent 10%),
+        linear-gradient(135deg, #79c77a, #59aa68);
+      box-shadow: 0 8px 26px rgba(15, 23, 42, 0.16);
+    }
+
+    .road-horizontal, .road-vertical { position: absolute; background: linear-gradient(var(--road), var(--road-edge)); }
+    .road-horizontal { left: 0; right: 0; top: 38%; height: 24%; }
+    .road-vertical { top: 0; bottom: 0; left: 39%; width: 22%; }
+    .intersection { position: absolute; left: 39%; top: 38%; width: 22%; height: 24%; background: #3d424a; border: 2px solid rgba(255, 255, 255, 0.18); }
+    .lane-line-x, .lane-line-y { position: absolute; opacity: 0.9; }
+    .lane-line-x { left: 0; right: 0; top: 49.2%; height: 6px; background: repeating-linear-gradient(90deg, transparent 0 28px, #f8fafc 28px 62px, transparent 62px 98px); }
+    .lane-line-y { top: 0; bottom: 0; left: 49.5%; width: 6px; background: repeating-linear-gradient(0deg, transparent 0 28px, #f8fafc 28px 62px, transparent 62px 98px); }
+    .crosswalk { position: absolute; opacity: 0.96; border: 2px solid rgba(255, 255, 255, 0.75); z-index: 2; }
+    .crosswalk.front {
+      left: 32%;
+      top: 38%;
+      width: 68px;
+      height: 24%;
+      background: repeating-linear-gradient(0deg, #ffffff 0 12px, transparent 12px 22px);
+      box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.12);
+    }
+
+    .traffic-light {
+      position: absolute;
+      left: 23%;
+      top: 23%;
+      display: grid;
+      gap: 5px;
+      padding: 7px;
+      border-radius: 8px;
+      background: #111827;
+      border: 3px solid #334155;
+    }
+
+    .light {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #4b5563;
+      box-shadow: inset 0 0 7px rgba(0, 0, 0, 0.45);
+    }
+
+    .red.active { background: #ef4444; box-shadow: 0 0 16px #ef4444; }
+    .yellow.active { background: #facc15; box-shadow: 0 0 16px #facc15; }
+    .green.active { background: #22c55e; box-shadow: 0 0 16px #22c55e; }
+
+    .stop-sign {
+      position: absolute;
+      right: 27%;
+      bottom: 26%;
+      width: 48px;
+      height: 48px;
+      display: grid;
+      place-items: center;
+      clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+      background: #dc2626;
+      color: white;
+      border: 4px solid white;
+      font-weight: 800;
+      font-size: 10px;
+      letter-spacing: 1px;
+      opacity: 0.28;
+    }
+
+    .stop-sign.show { opacity: 1; }
+
+    .pedestrian {
+      position: absolute;
+      left: 33%;
+      top: 36%;
+      width: 54px;
+      height: 78px;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      z-index: 6;
+    }
+
+    .pedestrian.show { opacity: 1; animation: pedestrianWalk 1.4s ease-in-out infinite alternate; }
+    @keyframes pedestrianWalk { from { transform: translateY(-8px); } to { transform: translateY(58px); } }
+
+    .person-head {
+      position: absolute;
+      left: 17px;
+      top: 0;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #7c2d12;
+      border: 2px solid rgba(255, 255, 255, 0.9);
+    }
+
+    .person-body {
+      position: absolute;
+      left: 19px;
+      top: 21px;
+      width: 16px;
+      height: 31px;
+      border-radius: 9px;
+      background: #0f766e;
+      border: 2px solid #064e3b;
+    }
+
+    .person-arm,
+    .person-leg {
+      position: absolute;
+      width: 7px;
+      border-radius: 999px;
+      background: #1f2937;
+      transform-origin: top;
+    }
+
+    .person-arm { top: 27px; height: 27px; }
+    .person-arm.left { left: 14px; transform: rotate(32deg); }
+    .person-arm.right { right: 14px; transform: rotate(-32deg); }
+    .person-leg { top: 50px; height: 28px; }
+    .person-leg.left { left: 19px; transform: rotate(18deg); }
+    .person-leg.right { right: 19px; transform: rotate(-18deg); }
+
+    .emergency {
+      position: absolute;
+      right: 8%;
+      top: 43%;
+      width: 78px;
+      height: 44px;
+      border-radius: 12px 18px 18px 12px;
+      background: #f8fafc;
+      border: 4px solid #2563eb;
+      opacity: 0;
+    }
+
+    .emergency::before {
+      content: "";
+      position: absolute;
+      left: 34px;
+      top: -13px;
+      width: 26px;
+      height: 12px;
+      border-radius: 8px 8px 0 0;
+      background: linear-gradient(90deg, #ef4444 0 50%, #2563eb 50%);
+    }
+
+    .emergency::after {
+      content: "AMB";
+      position: absolute;
+      left: 19px;
+      top: 15px;
+      color: #1e3a8a;
+      font-size: 15px;
+      font-weight: 800;
+    }
+
+    .emergency.show { opacity: 1; animation: emergencyMove 1.1s ease-in-out infinite alternate; }
+    @keyframes emergencyMove { from { transform: translateX(0); } to { transform: translateX(-36px); } }
+
+    .car {
+      position: absolute;
+      left: var(--car-x, 14%);
+      top: var(--car-y, 44%);
+      width: 92px;
+      height: 50px;
+      transform: rotate(0deg);
+      transition: left 1s ease, top 1s ease, transform 0.35s ease;
+      z-index: 5;
+    }
+
+    .car.drive { animation: carHum 0.28s ease-in-out infinite alternate; }
+    @keyframes carHum { from { filter: drop-shadow(0 5px 2px rgba(0, 0, 0, 0.14)); } to { filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.2)); } }
+
+    .car-shadow {
+      position: absolute;
+      inset: 8px 0 0;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.22);
+      transform: translateY(12px) scale(0.9);
+    }
+
+    .car-body {
+      position: absolute;
+      inset: 5px 4px;
+      border-radius: 18px 30px 30px 18px;
+      background: linear-gradient(90deg, #0284c7, #38bdf8 52%, #0ea5e9);
+      border: 4px solid #075985;
+      box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.18);
+    }
+
+    .car-body::before, .car-body::after {
+      content: "";
+      position: absolute;
+      top: 8px;
+      height: 25px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #e0f2fe, #7dd3fc);
+      border: 2px solid rgba(7, 89, 133, 0.35);
+    }
+
+    .car-body::before { right: 11px; width: 24px; }
+    .car-body::after { left: 15px; width: 30px; }
+
+    .car-stripe {
+      position: absolute;
+      left: 44px;
+      top: 11px;
+      width: 7px;
+      height: 29px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.62);
+      z-index: 2;
+    }
+
+    .headlight {
+      position: absolute;
+      right: 0;
+      width: 8px;
+      height: 11px;
+      border-radius: 8px;
+      background: #fef3c7;
+      box-shadow: 0 0 10px rgba(254, 243, 199, 0.9);
+      z-index: 3;
+    }
+
+    .headlight.top { top: 15px; }
+    .headlight.bottom { bottom: 15px; }
+    .tail-light {
+      position: absolute;
+      left: 1px;
+      width: 8px;
+      height: 12px;
+      border-radius: 8px;
+      background: #ef4444;
+      z-index: 3;
+    }
+    .tail-light.top { top: 16px; }
+    .tail-light.bottom { bottom: 16px; }
+
+    .wheel-dot {
+      position: absolute;
+      width: 14px;
+      height: 12px;
+      border-radius: 6px;
+      background: #111827;
+      z-index: 4;
+    }
+
+    .w1 { left: 14px; top: 0; } .w2 { right: 15px; top: 0; } .w3 { left: 14px; bottom: 0; } .w4 { right: 15px; bottom: 0; }
+
+    .speech {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      max-width: min(430px, calc(100% - 24px));
+      padding: 9px 11px;
+      border-radius: 8px;
+      background: white;
+      color: #17324d;
+      box-shadow: 0 5px 16px rgba(15, 23, 42, 0.18);
+      font-weight: 700;
+      z-index: 8;
+    }
+
+    .consequence {
+      position: absolute;
+      left: 48%;
+      top: 42%;
+      display: none;
+      z-index: 7;
+      text-align: center;
+      font-weight: 800;
+      color: var(--danger-text);
+    }
+
+    .consequence.show { display: block; }
+
+    .crash-mark {
+      width: 76px;
+      height: 76px;
+      display: grid;
+      place-items: center;
+      clip-path: polygon(50% 0, 60% 34%, 96% 18%, 72% 50%, 100% 78%, 63% 66%, 50% 100%, 38% 66%, 0 78%, 28% 50%, 4% 18%, 40% 34%);
+      background: #facc15;
+      border: 4px solid #b91c1c;
+    }
+
+    .police {
+      position: absolute;
+      right: 10%;
+      bottom: 26%;
+      display: none;
+      width: 92px;
+      height: 50px;
+      border-radius: 16px;
+      background: #f8fafc;
+      border: 4px solid #111827;
+      z-index: 7;
+    }
+
+    .police.show { display: block; }
+    .police::before { content: ""; position: absolute; left: 39px; top: -13px; width: 32px; height: 14px; border-radius: 8px 8px 0 0; background: linear-gradient(90deg, #ef4444 0 50%, #2563eb 50%); }
+    .police::after { content: "FINE"; position: absolute; left: 31px; top: 18px; color: #111827; font-weight: 900; letter-spacing: 1px; }
+
+    .content-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+      margin-top: 0;
+    }
+
+    @media (min-width: 880px) {
+      .content-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    .panel, .logic-panel { padding: 10px; }
+    .step { margin-top: 8px; padding: 9px; border: 1px solid var(--line); border-radius: 8px; background: #fbfdff; }
+    .options { display: grid; gap: 5px; }
+
+    label {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 7px 9px;
+      border-radius: 8px;
+      background: var(--soft);
+      cursor: pointer;
+      line-height: 1.25;
+      border: 2px solid transparent;
+    }
+
+    label:hover { border-color: #9cc7ea; }
+    label:has(input:checked) { border-color: var(--brand); background: #e1f0ff; }
+    input { transform: scale(1.15); }
+
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
+    .feedback { margin-top: 9px; padding: 9px; border-radius: 8px; font-weight: 700; line-height: 1.3; max-height: 150px; overflow: auto; }
+    .feedback.correct { background: var(--success-bg); color: var(--success-text); }
+    .feedback.incorrect { background: var(--danger-bg); color: var(--danger-text); }
+    .progress { height: 8px; border-radius: 999px; overflow: hidden; background: #dbe6ef; margin-top: 9px; }
+    .progress-fill { height: 100%; width: 0; background: var(--brand); transition: width 0.3s ease; }
+    .final { text-align: center; padding: 22px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+    @media (min-width: 900px) {
+      .logic-panel {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 5px;
+      }
+
+      .logic-panel h2 {
+        grid-column: 1 / -1;
+        font-size: 16px;
+        margin: 0;
+      }
+
+      .logic-panel .logic-line {
+        margin: 0;
+        font-size: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="welcome" id="welcomeScreen">
+      <div class="welcome-grid">
+        <article class="card welcome-copy">
+          <h1>Welcome, students</h1>
+          <p>Today you are going to learn about <strong>IF / THEN / ELSE</strong> logic for <strong>selection</strong>.</p>
+          <p>Selection means a program checks a condition and chooses what to do next. In this activity, you will program a smart car to make safe traffic decisions.</p>
+          <ol class="instruction-list">
+            <li>Look at the road scene from the air view.</li>
+            <li>Answer the <strong>IF</strong> condition question.</li>
+            <li>Answer the <strong>ELSE</strong> or extra condition question.</li>
+            <li>Choose the safest <strong>THEN</strong> action for the car.</li>
+            <li>Read the immediate feedback to learn why the decision was safe or unsafe.</li>
+          </ol>
+          <div class="start-row">
+            <button onclick="startSimulation()">Start Simulation</button>
+            <span>Goal: make safe choices and explain the logic.</span>
+          </div>
+        </article>
+
+        <aside class="card mini-logic" aria-label="IF THEN ELSE example">
+          <h2>Selection Example</h2>
+          <div class="logic-line">IF the light is red</div>
+          <div class="logic-line">THEN stop the car</div>
+          <div class="logic-line">ELSE check if the road is safe</div>
+          <p>Each answer changes what the car does. Correct logic keeps the car safe.</p>
+        </aside>
+      </div>
+    </section>
+
+    <section class="simulator hidden" id="simulatorScreen">
+      <div class="top-bar">
+        <h1>Traffic Selection Simulator</h1>
+        <div class="score" id="score">Score: 0 / 5</div>
+      </div>
+
+      <section class="card instructions">
+        <h2>How To Play</h2>
+        <p>Choose one answer in each step. The car will respond immediately after you check your answer.</p>
+        <p><strong>Remember:</strong> IF a condition is true, THEN the car chooses one action, ELSE it chooses another safe action.</p>
+      </section>
+
+      <div class="play-layout">
+      <section class="scene" aria-label="Air view traffic scene">
+        <div class="road-horizontal"></div><div class="road-vertical"></div><div class="intersection"></div>
+        <div class="lane-line-x"></div><div class="lane-line-y"></div>
+        <div class="crosswalk front"></div>
+        <div class="traffic-light" aria-label="Traffic light"><div id="redLight" class="light red"></div><div id="yellowLight" class="light yellow"></div><div id="greenLight" class="light green"></div></div>
+        <div id="stopSign" class="stop-sign">STOP</div>
+        <div id="pedestrian" class="pedestrian" aria-hidden="true">
+          <span class="person-head"></span>
+          <span class="person-body"></span>
+          <span class="person-arm left"></span>
+          <span class="person-arm right"></span>
+          <span class="person-leg left"></span>
+          <span class="person-leg right"></span>
+        </div>
+        <div id="emergency" class="emergency" aria-hidden="true"></div>
+        <div id="police" class="police" aria-hidden="true"></div>
+        <div id="consequence" class="consequence"><div class="crash-mark">CRASH</div><div id="consequenceText">Accident</div></div>
+        <div id="car" class="car" aria-label="Top-down smart car">
+          <div class="car-shadow"></div>
+          <div class="car-body"></div>
+          <div class="car-stripe"></div>
+          <div class="headlight top"></div><div class="headlight bottom"></div>
+          <div class="tail-light top"></div><div class="tail-light bottom"></div>
+          <div class="wheel-dot w1"></div><div class="wheel-dot w2"></div><div class="wheel-dot w3"></div><div class="wheel-dot w4"></div>
+        </div>
+        <div id="speech" class="speech" aria-live="polite">Ready. Give me IF / THEN / ELSE instructions.</div>
+      </section>
+
+      <section class="content-grid">
+        <article class="card panel" id="questionPanel">
+          <h2 id="scenarioTitle">Scenario</h2>
+          <div class="step"><h3 id="conditionQuestion">1. IF / ELSE: What do you see?</h3><div class="options" id="conditionOptions"></div></div>
+          <div class="step hidden" id="elseStep"><h3 id="elseQuestion">2. ELSE check: Is the road clear?</h3><div class="options" id="elseOptions"></div></div>
+          <div class="step"><h3 id="actionQuestion">2. THEN / ELSE: What should the car do?</h3><div class="options" id="actionOptions"></div></div>
+          <div class="actions"><button id="checkBtn" onclick="checkAnswer()">Check Answer</button><button id="nextBtn" class="secondary hidden" onclick="nextScenario()">Next Scenario</button></div>
+          <div id="feedback" class="feedback hidden" aria-live="polite"></div>
+          <div class="progress" aria-hidden="true"><div class="progress-fill" id="progressFill"></div></div>
+        </article>
+
+        <aside class="card logic-panel">
+          <h2>Selection Pattern</h2>
+          <div class="logic-line">IF condition 1 is true</div>
+          <div class="logic-line">AND condition 2 is true</div>
+          <div class="logic-line">THEN choose the safe action</div>
+          <div class="logic-line">ELSE stop, wait, or give way</div>
+        </aside>
+      </section>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const scenarios = [
+      { title: "Scenario 1: Pedestrian Crossing", light: "green", hazard: "pedestrian", road: "notClear", condition: "greenNotClear", correctAction: "stop", consequence: "accident", conditionQuestion: "1. IF / ELSE: What do you see?", explanation: "The light is green, but the road is not clear because a person is crossing. The safe action is stop.", logic: "IF traffic light is green\nAND road is not clear\nTHEN stop\nELSE go only if the road is clear" },
+      { title: "Scenario 2: Yellow Light", light: "yellow", hazard: "clear", road: "clear", condition: "yellowClear", correctAction: "slow", consequence: "fine", conditionQuestion: "1. IF / ELSE: What do you see?", explanation: "The road is clear, but a yellow light means slow down and prepare to stop.", logic: "IF traffic light is yellow\nAND road is clear\nTHEN slow down\nELSE stop if unsafe" },
+      { title: "Scenario 3: Red Light", light: "red", hazard: "clear", road: "clear", condition: "redClear", correctAction: "stop", consequence: "fine", conditionQuestion: "1. IF / ELSE: What do you see?", explanation: "The road is clear, but a red light still means stop.", logic: "IF traffic light is red\nTHEN stop\nELSE check whether the road is clear" },
+      { title: "Scenario 4: Emergency Vehicle", advanced: true, light: "green", hazard: "emergency", road: "notClear", condition: "greenNotClear", correctAction: "giveWay", consequence: "accident", conditionQuestion: "1. IF: What light is on?", elseQuestion: "2. ELSE check: Is the road clear?", explanation: "The light is green, but the road is not clear because an emergency vehicle is coming. The safe action is give way.", logic: "IF emergency vehicle is coming\nTHEN give way\nELSE follow the traffic light safely" },
+      { title: "Scenario 5: Stop Sign", advanced: true, light: "green", hazard: "stopSign", road: "notClear", condition: "greenNotClear", correctAction: "stop", consequence: "fine", conditionQuestion: "1. IF: What light is on?", elseQuestion: "2. ELSE check: Is the road clear?", explanation: "The light is green, but the road is not clear because there is a stop sign. The safe action is stop.", logic: "IF stop sign is ahead\nTHEN stop and check both directions\nELSE continue only when safe" }
+    ];
+
+    const lightOptions = [{ value: "red", label: "Red light" }, { value: "yellow", label: "Yellow light" }, { value: "green", label: "Green light" }];
+    const roadOptions = [{ value: "clear", label: "Yes, the road is clear" }, { value: "notClear", label: "No, the road is not clear" }];
+    const conditionOptions = [
+      { value: "greenClear", label: "Green light and road is clear" },
+      { value: "greenNotClear", label: "Green light but road is not clear" },
+      { value: "yellowClear", label: "Yellow light and road is clear" },
+      { value: "redClear", label: "Red light and road is clear" }
+    ];
+    const actionOptions = [{ value: "go", label: "Go through the intersection" }, { value: "slow", label: "Slow down and prepare to stop" }, { value: "stop", label: "Stop the car" }, { value: "giveWay", label: "Give way and let others pass" }];
+
+    let currentScenario = 0;
+    let score = 0;
+    let answered = false;
+    let failureTimer = null;
+
+    const car = document.getElementById("car");
+    const speech = document.getElementById("speech");
+    const consequence = document.getElementById("consequence");
+    const consequenceText = document.getElementById("consequenceText");
+    const police = document.getElementById("police");
+
+    function startSimulation() {
+      document.getElementById("welcomeScreen").classList.add("hidden");
+      document.getElementById("simulatorScreen").classList.remove("hidden");
+      loadScenario();
+    }
+
+    function loadScenario() {
+      answered = false;
+      const scenario = scenarios[currentScenario];
+      document.getElementById("scenarioTitle").innerText = scenario.title;
+      document.getElementById("conditionQuestion").innerText = scenario.conditionQuestion;
+      document.getElementById("elseQuestion").innerText = scenario.elseQuestion || "2. ELSE check: Is the road clear?";
+      document.getElementById("feedback").className = "feedback hidden";
+      document.getElementById("feedback").innerHTML = "";
+      document.getElementById("nextBtn").classList.add("hidden");
+      document.getElementById("checkBtn").disabled = false;
+      document.getElementById("checkBtn").innerText = "Check Answer";
+      document.getElementById("progressFill").style.width = `${(currentScenario / scenarios.length) * 100}%`;
+      document.getElementById("elseStep").classList.toggle("hidden", !scenario.advanced);
+      document.getElementById("actionQuestion").innerText = scenario.advanced
+        ? "3. THEN / ELSE: What should the car do?"
+        : "2. THEN / ELSE: What should the car do?";
+      renderOptions("conditionOptions", scenario.advanced ? "lightCondition" : "conditionChoice", scenario.advanced ? lightOptions : conditionOptions);
+      renderOptions("elseOptions", "roadCondition", roadOptions);
+      renderOptions("actionOptions", "actionChoice", actionOptions);
+      updateScene(scenario);
+      resetCar();
+      speech.innerText = scenario.advanced
+        ? "I need an IF answer, an ELSE check, and one action before I drive."
+        : "I need one IF / ELSE answer and one action before I drive.";
+    }
+
+    function renderOptions(containerId, name, options) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = "";
+      options.forEach(option => {
+        const label = document.createElement("label");
+        label.innerHTML = `<input type="radio" name="${name}" value="${option.value}"> ${option.label}`;
+        container.appendChild(label);
+      });
+    }
+
+    function updateScene(scenario) {
+      if (failureTimer) {
+        clearTimeout(failureTimer);
+        failureTimer = null;
+      }
+      document.getElementById("redLight").classList.toggle("active", scenario.light === "red");
+      document.getElementById("yellowLight").classList.toggle("active", scenario.light === "yellow");
+      document.getElementById("greenLight").classList.toggle("active", scenario.light === "green");
+      document.getElementById("pedestrian").classList.toggle("show", scenario.hazard === "pedestrian");
+      document.getElementById("emergency").classList.toggle("show", scenario.hazard === "emergency");
+      document.getElementById("stopSign").classList.toggle("show", scenario.hazard === "stopSign");
+      consequence.classList.remove("show");
+      police.classList.remove("show");
+    }
+
+    function resetCar() {
+      car.className = "car";
+      car.style.setProperty("--car-x", "14%");
+      car.style.setProperty("--car-y", "44%");
+      car.style.transform = "rotate(0deg)";
+    }
+
+    function getSelectedValue(name) {
+      const selected = document.querySelector(`input[name="${name}"]:checked`);
+      return selected ? selected.value : null;
+    }
+
+    function checkAnswer() {
+      if (answered) return;
+      const scenario = scenarios[currentScenario];
+      const selectedCondition = getSelectedValue("conditionChoice");
+      const selectedLight = getSelectedValue("lightCondition");
+      const selectedRoad = getSelectedValue("roadCondition");
+      const selectedAction = getSelectedValue("actionChoice");
+      const feedback = document.getElementById("feedback");
+
+      if ((!scenario.advanced && !selectedCondition) || (scenario.advanced && (!selectedLight || !selectedRoad)) || !selectedAction) {
+        feedback.className = "feedback incorrect";
+        feedback.innerHTML = "Try again: choose what you see and what the car should do.";
+        return;
+      }
+
+      updateScene(scenario);
+      resetCar();
+
+      const conditionCorrect = scenario.advanced
+        ? selectedLight === scenario.light && selectedRoad === scenario.road
+        : selectedCondition === scenario.condition;
+      const actionCorrect = selectedAction === scenario.correctAction;
+      const allCorrect = conditionCorrect && actionCorrect;
+
+      if (allCorrect) {
+        answered = true;
+        document.getElementById("checkBtn").disabled = true;
+        document.querySelectorAll("input[type='radio']").forEach(input => input.disabled = true);
+        score++;
+        feedback.className = "feedback correct";
+        const successText = scenario.advanced
+          ? "The car checked the IF condition, checked the ELSE condition, then chose the correct THEN action."
+          : "The car checked the IF / ELSE condition, then chose the correct action.";
+        feedback.innerHTML = `Success. ${scenario.explanation}<div class="logic-box">${scenario.logic}</div>${successText}`;
+        speech.innerText = "Safe logic received. I can move without breaking the rule.";
+        animateSuccess(scenario.correctAction);
+        document.getElementById("score").innerText = `Score: ${score} / ${scenarios.length}`;
+        document.getElementById("nextBtn").classList.remove("hidden");
+      } else if (actionCorrect) {
+        feedback.className = "feedback incorrect";
+        feedback.innerHTML = `Good safe action, but check the scene carefully before moving forward.<br>${buildHint(conditionCorrect, scenario)}<div class="logic-box">${scenario.logic}</div>No crash happened because the action was safe, but the smart car still needs the correct IF / ELSE condition. Try again.`;
+        speech.innerText = "Safe action, but my condition reading is wrong. Please check the light and road again.";
+        document.getElementById("checkBtn").innerText = "Check Again";
+      } else {
+        feedback.className = "feedback incorrect";
+        feedback.innerHTML = `Try again. The car cannot move forward until the decision is safe.<br>${buildHint(conditionCorrect, scenario)}<br>Action hint: choose <strong>${formatValue(scenario.correctAction)}</strong>.<div class="logic-box">${scenario.logic}</div>Selection means the program checks IF / ELSE conditions first, then chooses the safest action.`;
+        speech.innerText = "That action is unsafe. Watch what could happen, then try again.";
+        animateFailure(scenario.consequence);
+        document.getElementById("checkBtn").innerText = "Check Again";
+      }
+    }
+
+    function buildHint(conditionCorrect, scenario) {
+      if (scenario.advanced && !conditionCorrect) {
+        return `IF check: the light is <strong>${formatValue(scenario.light)}</strong>.<br>ELSE check: the road is <strong>${formatValue(scenario.road)}</strong>.`;
+      }
+
+      return conditionCorrect
+        ? "IF / ELSE check: correct."
+        : `IF / ELSE check: look again. The correct condition is <strong>${formatValue(scenario.condition)}</strong>.`;
+    }
+
+    function animateSuccess(action) {
+      car.classList.add("drive");
+      if (action === "go") car.style.setProperty("--car-x", "70%");
+      if (action === "slow") {
+        car.style.setProperty("--car-x", "43%");
+        setTimeout(() => car.classList.remove("drive"), 900);
+      }
+      if (action === "stop") {
+        car.style.setProperty("--car-x", "32%");
+        setTimeout(() => car.classList.remove("drive"), 600);
+      }
+      if (action === "giveWay") {
+        car.style.setProperty("--car-x", "28%");
+        car.style.setProperty("--car-y", "58%");
+        car.style.transform = "rotate(20deg)";
+        setTimeout(() => car.classList.remove("drive"), 700);
+      }
+    }
+
+    function animateFailure(type) {
+      car.classList.add("drive");
+      car.style.setProperty("--car-x", "49%");
+      car.style.setProperty("--car-y", "44%");
+      failureTimer = setTimeout(() => {
+        car.classList.remove("drive");
+        if (type === "fine") {
+          police.classList.add("show");
+          consequenceText.innerText = "Police fine";
+          speech.innerText = "I broke the rule, so the police issued a fine.";
+        } else {
+          consequence.classList.add("show");
+          consequenceText.innerText = "Accident";
+          speech.innerText = "That unsafe decision caused an accident.";
+        }
+        failureTimer = null;
+      }, 850);
+    }
+
+    function formatValue(value) {
+      const labels = {
+        red: "red light",
+        yellow: "yellow light",
+        green: "green light",
+        clear: "road is clear",
+        notClear: "road is not clear",
+        greenClear: "green light and road is clear",
+        greenNotClear: "green light but road is not clear",
+        yellowClear: "yellow light and road is clear",
+        redClear: "red light and road is clear",
+        pedestrian: "pedestrian is crossing",
+        emergency: "emergency vehicle is coming",
+        stopSign: "stop sign ahead",
+        go: "go",
+        slow: "slow down",
+        stop: "stop",
+        giveWay: "give way"
+      };
+      return labels[value] || value;
+    }
+
+    function nextScenario() {
+      currentScenario++;
+      if (currentScenario < scenarios.length) {
+        loadScenario();
+      } else {
+        showFinalScreen();
+      }
+    }
+
+    function showFinalScreen() {
+      document.getElementById("progressFill").style.width = "100%";
+      document.querySelector(".content-grid").innerHTML = `
+        <article class="card panel final">
+          <h2>Simulation Complete</h2>
+          <p>Your final score is <strong>${score} / ${scenarios.length}</strong>.</p>
+          <div class="logic-box">IF condition is true
+THEN perform one safe action
+ELSE perform a different safe action</div>
+          <p>The smart car used selection by checking traffic lights, road hazards, and priority rules before moving.</p>
+          <button onclick="location.reload()">Play Again</button>
+        </article>`;
+      speech.innerText = score >= 4 ? "Strong IF / THEN / ELSE thinking. That was safe driving logic." : "Good practice. Try again and trace each condition before choosing the action.";
+    }
+  </script>
+</body>
+</html>
